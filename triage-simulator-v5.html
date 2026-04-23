@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedTriage Pro — Clinical Simulator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600;700&family=Epilogue:wght@300;400;600;700;800;900&display=swap');
+:root {
+  --bg:#080b0f; --s1:#0d1117; --s2:#111820; --s3:#162030;
+  --border:#1c2a3a; --border2:#243344;
+  --cyan:#00d4ff; --cyan-dim:rgba(0,212,255,0.12);
+  --red:#ff3d5a; --red-dim:rgba(255,61,90,0.12);
+  --amber:#ffaa00; --amber-dim:rgba(255,170,0,0.12);
+  --green:#00e676; --green-dim:rgba(0,230,118,0.1);
+  --text:#dce8f0; --muted:#5a7a90; --muted2:#3d5a6e;
+  --mono:'IBM Plex Mono',monospace; --sans:'Epilogue',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.025) 2px,rgba(0,0,0,0.025) 4px);pointer-events:none;z-index:999}
+
+/* HEADER */
+.header{position:fixed;top:0;left:0;right:0;z-index:100;height:52px;background:rgba(8,11,15,0.97);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:20px;backdrop-filter:blur(20px)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:900;font-size:16px;letter-spacing:-0.5px;white-space:nowrap}
+.logo-cross{width:26px;height:26px;background:var(--red);border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#fff;font-weight:900}
+.logo em{color:var(--cyan);font-style:normal}
+.hdiv{width:1px;height:28px;background:var(--border)}
+.stat-row{display:flex;gap:10px;align-items:center;flex:1}
+.stat-pill{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;font-family:var(--mono);font-size:11px;font-weight:600;border:1px solid}
+.stat-pill.crit{background:var(--red-dim);border-color:rgba(255,61,90,0.3);color:var(--red)}
+.stat-pill.urg{background:var(--amber-dim);border-color:rgba(255,170,0,0.3);color:var(--amber)}
+.stat-pill.stb{background:var(--green-dim);border-color:rgba(0,230,118,0.25);color:var(--green)}
+.live-dot{width:6px;height:6px;border-radius:50%;animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+.header-right{display:flex;gap:8px;margin-left:auto;align-items:center}
+.score-chip{font-family:var(--mono);font-size:12px;font-weight:700;padding:5px 14px;background:var(--cyan-dim);border:1px solid rgba(0,212,255,0.3);border-radius:4px;color:var(--cyan)}
+
+/* LAYOUT */
+.layout{position:fixed;top:52px;left:0;right:0;bottom:0;display:grid;grid-template-columns:272px 1fr 352px}
+
+/* LEFT */
+.left-panel{border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--s1);overflow:hidden}
+.panel-bar{padding:0 14px;height:42px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);flex-shrink:0}
+.panel-bar strong{color:var(--cyan);font-weight:600}
+.queue-scroll{flex:1;overflow-y:auto;padding:10px}
+.queue-scroll::-webkit-scrollbar{width:3px}
+.queue-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.p-card{padding:12px;border:1px solid var(--border);border-radius:7px;margin-bottom:7px;cursor:pointer;transition:all 0.18s;background:var(--s2);position:relative;overflow:hidden}
+.p-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:7px 0 0 7px}
+.p-card.critical::before{background:var(--red)}
+.p-card.urgent::before{background:var(--amber)}
+.p-card.stable::before{background:var(--green)}
+.p-card:hover{border-color:var(--border2);transform:translateX(3px)}
+.p-card.active{border-color:var(--cyan);background:var(--s3)}
+.p-name{font-weight:700;font-size:13px;margin-bottom:3px}
+.p-meta{font-family:var(--mono);font-size:10px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap}
+.badge{display:inline-block;font-family:var(--mono);font-size:9px;font-weight:700;padding:2px 7px;border-radius:3px;text-transform:uppercase;margin-top:5px;letter-spacing:0.5px}
+.badge.critical{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,61,90,0.25)}
+.badge.urgent{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(255,170,0,0.25)}
+.badge.stable{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,230,118,0.2)}
+.p-chief{font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.left-bottom{padding:10px;border-top:1px solid var(--border);flex-shrink:0}
+.btn{font-family:var(--mono);font-size:11px;font-weight:600;padding:8px 14px;border-radius:5px;border:1px solid;cursor:pointer;letter-spacing:0.3px;transition:all 0.15s;text-align:center}
+.btn-cyan{background:var(--cyan);border-color:var(--cyan);color:#000}
+.btn-cyan:hover{background:transparent;color:var(--cyan)}
+.btn-ghost{background:transparent;border-color:var(--border2);color:var(--muted)}
+.btn-ghost:hover{border-color:var(--cyan);color:var(--cyan)}
+.btn-red{background:var(--red-dim);border-color:rgba(255,61,90,0.4);color:var(--red)}
+.btn-red:hover{background:var(--red);color:#fff}
+
+/* CENTER */
+.center-panel{display:flex;flex-direction:column;position:relative;overflow:hidden;background:radial-gradient(ellipse 60% 50% at 50% 40%,rgba(0,212,255,0.04) 0%,transparent 70%)}
+.center-top{height:42px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;flex-shrink:0}
+.patient-title{font-size:16px;font-weight:800}
+.patient-subtitle{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.canvas-wrap{flex:1;position:relative;overflow:hidden}
+#threeCanvas{display:block;cursor:grab;width:100%!important}
+#threeCanvas:active{cursor:grabbing}
+.zoom-controls{position:absolute;bottom:16px;right:16px;display:flex;flex-direction:column;gap:4px}
+.zoom-btn{width:32px;height:32px;background:rgba(13,17,23,0.85);border:1px solid var(--border2);border-radius:5px;color:var(--text);font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s}
+.zoom-btn:hover{border-color:var(--cyan);color:var(--cyan)}
+.rotate-hint{position:absolute;bottom:16px;left:16px;font-family:var(--mono);font-size:10px;color:var(--muted2);background:rgba(8,11,15,0.7);padding:4px 8px;border-radius:3px}
+.injury-label{position:absolute;font-family:var(--mono);font-size:10px;font-weight:600;padding:4px 9px;border-radius:3px;pointer-events:none;white-space:nowrap;border:1px solid;background:rgba(5,8,12,0.9)}
+.injury-label.critical{border-color:var(--red);color:var(--red)}
+.injury-label.urgent{border-color:var(--amber);color:var(--amber)}
+.injury-label.stable{border-color:var(--green);color:var(--green)}
+.connector{position:absolute;pointer-events:none;overflow:visible}
+
+/* RIGHT */
+.right-panel{border-left:1px solid var(--border);display:flex;flex-direction:column;background:var(--s1);overflow:hidden}
+.tab-bar{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
+.tab{flex:1;padding:0 8px;height:42px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.15s}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+.tab-content{display:none;flex:1;flex-direction:column;overflow:hidden}
+.tab-content.active{display:flex}
+.scrollable{flex:1;overflow-y:auto;padding:14px}
+.scrollable::-webkit-scrollbar{width:3px}
+.scrollable::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.section{margin-bottom:18px}
+.section-label{font-family:var(--mono);font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted2);margin-bottom:8px;padding-bottom:5px;border-bottom:1px solid var(--border)}
+.vitals-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.vital-box{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:8px;text-align:center}
+.vital-lbl{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:3px}
+.vital-num{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--cyan)}
+.vital-num.warn{color:var(--amber)}
+.vital-num.crit{color:var(--red)}
+.info-row{display:flex;justify-content:space-between;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px}
+.info-row:last-child{border-bottom:none}
+.info-k{color:var(--muted);font-family:var(--mono);font-size:10px}
+.info-v{color:var(--text);font-weight:600;text-align:right;max-width:200px;font-size:11px}
+.injury-row{padding:10px;background:var(--s2);border:1px solid var(--border);border-radius:6px;margin-bottom:7px}
+.injury-row.critical{border-left:3px solid var(--red)}
+.injury-row.urgent{border-left:3px solid var(--amber)}
+.injury-row.stable{border-left:3px solid var(--green)}
+.inj-name{font-weight:700;font-size:13px;margin-bottom:2px}
+.inj-loc{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.inj-icd{font-family:var(--mono);font-size:10px;color:var(--cyan);margin-top:4px}
+.timeline{position:relative;padding-left:20px}
+.timeline::before{content:'';position:absolute;left:6px;top:6px;bottom:0;width:1px;background:var(--border2)}
+.tl-event{position:relative;margin-bottom:14px}
+.tl-dot{position:absolute;left:-17px;top:4px;width:8px;height:8px;border-radius:50%;border:2px solid}
+.tl-dot.critical{background:var(--red-dim);border-color:var(--red)}
+.tl-dot.urgent{background:var(--amber-dim);border-color:var(--amber)}
+.tl-dot.stable{background:var(--green-dim);border-color:var(--green)}
+.tl-dot.info{background:var(--cyan-dim);border-color:var(--cyan)}
+.tl-time{font-family:var(--mono);font-size:9px;color:var(--muted2);margin-bottom:2px}
+.tl-title{font-size:12px;font-weight:700;margin-bottom:2px}
+.tl-desc{font-size:11px;color:var(--muted);line-height:1.5}
+.icd-item{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--s2);border:1px solid var(--border);border-radius:5px;margin-bottom:5px;cursor:pointer;transition:all 0.15s;font-family:var(--mono);font-size:11px}
+.icd-item:hover{border-color:var(--cyan)}
+.icd-code{color:var(--cyan);font-weight:700;font-size:12px}
+.icd-desc{color:var(--muted);font-size:10px;max-width:180px;text-align:right;line-height:1.4}
+.right-bottom{padding:10px;border-top:1px solid var(--border);display:flex;gap:7px;flex-shrink:0}
+.overlay{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.85);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 0.2s}
+.overlay.open{opacity:1;pointer-events:all}
+.modal{width:620px;max-height:82vh;background:var(--s2);border:1px solid var(--border2);border-radius:12px;overflow-y:auto;padding:26px;position:relative}
+.modal::-webkit-scrollbar{width:3px}
+.modal::-webkit-scrollbar-thumb{background:var(--border2)}
+.modal-close{position:absolute;top:14px;right:14px;background:transparent;border:1px solid var(--border2);color:var(--muted);width:28px;height:28px;border-radius:4px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;transition:all 0.15s}
+.modal-close:hover{border-color:var(--red);color:var(--red)}
+.modal-h{font-size:20px;font-weight:900;margin-bottom:4px}
+.modal-sub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:22px}
+.q-block{background:var(--s3);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:14px}
+.q-text{font-size:13px;line-height:1.6;margin-bottom:12px}
+.q-opts{display:flex;flex-direction:column;gap:5px}
+.q-opt{padding:9px 13px;border:1px solid var(--border2);border-radius:5px;background:var(--s2);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all 0.15s;color:var(--text);text-align:left}
+.q-opt:hover{border-color:var(--cyan);color:var(--cyan)}
+.q-opt.picked{border-color:var(--cyan);background:var(--cyan-dim)}
+.q-opt.correct{border-color:var(--green);color:var(--green);background:var(--green-dim)}
+.q-opt.wrong{border-color:var(--red);color:var(--red);background:var(--red-dim)}
+.quiz-score{font-family:var(--mono);font-size:32px;font-weight:700;color:var(--cyan);text-align:center;padding:20px 0 8px}
+.notif{position:fixed;bottom:20px;right:20px;z-index:800;background:var(--s3);border:1px solid var(--border2);border-radius:6px;padding:11px 16px;font-family:var(--mono);font-size:12px;max-width:300px;transform:translateY(60px);opacity:0;transition:all 0.25s;pointer-events:none}
+.notif.show{transform:translateY(0);opacity:1}
+.notif.ok{border-color:rgba(0,230,118,0.4);color:var(--green)}
+.notif.err{border-color:rgba(255,61,90,0.4);color:var(--red)}
+.empty-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-family:var(--mono);font-size:12px}
+.empty-icon{font-size:42px;opacity:0.25}
+.tag{display:inline-block;font-family:var(--mono);font-size:9px;font-weight:600;padding:2px 7px;border-radius:3px;margin:2px;text-transform:uppercase}
+.tag-red{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,61,90,0.2)}
+.tag-cyan{background:var(--cyan-dim);color:var(--cyan);border:1px solid rgba(0,212,255,0.2)}
+.tag-amber{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(255,170,0,0.2)}
+.pmh-item{font-size:12px;padding:6px 0;border-bottom:1px solid var(--border);color:var(--muted);display:flex;align-items:flex-start;gap:6px}
+.pmh-item::before{content:'—';color:var(--muted2);flex-shrink:0}
+.pmh-item:last-child{border-bottom:none}
+.gcs-row{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;padding:4px 0;border-bottom:1px solid var(--border)}
+.gcs-row:last-child{border-bottom:none}
+.gcs-k{color:var(--muted)}
+.gcs-v{color:var(--cyan);font-weight:600}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo"><div class="logo-cross">✚</div>Med<em>Triage</em><span style="color:var(--muted);font-weight:300;margin-left:4px">Pro</span></div>
+  <div class="hdiv"></div>
+  <div class="stat-row">
+    <div class="stat-pill crit"><div class="live-dot" style="background:var(--red)"></div><span id="hCrit">0</span> Critical</div>
+    <div class="stat-pill urg"><div class="live-dot" style="background:var(--amber)"></div><span id="hUrg">0</span> Urgent</div>
+    <div class="stat-pill stb"><div class="live-dot" style="background:var(--green)"></div><span id="hStb">0</span> Stable</div>
+  </div>
+  <div class="header-right">
+    <button class="btn btn-ghost" style="font-size:10px" onclick="openQuiz()">📋 ICD-10 Practice</button>
+    <div class="score-chip" id="scoreChip">SCORE: 0</div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- QUEUE -->
+  <div class="left-panel">
+    <div class="panel-bar"><span>ER Queue</span><strong id="qCount">0 pts</strong></div>
+    <div class="queue-scroll" id="queueList"></div>
+    <div class="left-bottom"><button class="btn btn-cyan" style="width:100%" onclick="admitRandom()">+ Admit Random Patient</button></div>
+  </div>
+
+  <!-- 3D CENTER -->
+  <div class="center-panel">
+    <div class="center-top">
+      <div>
+        <div class="patient-title" id="cName">Select a Patient</div>
+        <div class="patient-subtitle" id="cMeta">No patient selected</div>
+      </div>
+    </div>
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="empty-mid" id="emptyMid">
+        <div class="empty-icon">🫀</div>
+        <div>Admit a patient to view 3D model</div>
+        <button class="btn btn-cyan" onclick="admitRandom()" style="margin-top:8px">Admit First Patient</button>
+      </div>
+      <canvas id="threeCanvas" style="display:none"></canvas>
+      <div id="injuryLabels"></div>
+      <div class="zoom-controls" id="zoomControls" style="display:none">
+        <button class="zoom-btn" onclick="zoomIn()">+</button>
+        <button class="zoom-btn" onclick="zoomOut()">−</button>
+        <button class="zoom-btn" onclick="resetView()" style="font-size:11px">⟳</button>
+      </div>
+      <div class="rotate-hint" id="rotateHint" style="display:none">🖱 Drag to rotate · Scroll to zoom</div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div id="noDxState" class="empty-mid" style="flex:1">
+      <div class="empty-icon">📋</div>
+      <div style="text-align:center">Select a patient<br>to view details</div>
+    </div>
+    <div id="dxState" style="display:none;flex-direction:column;height:100%">
+      <div class="tab-bar">
+        <div class="tab active" data-tab="overview" onclick="switchTab('overview')">Overview</div>
+        <div class="tab" data-tab="history" onclick="switchTab('history')">History</div>
+        <div class="tab" data-tab="injuries" onclick="switchTab('injuries')">Injuries</div>
+        <div class="tab" data-tab="codes" onclick="switchTab('codes')">ICD-10</div>
+      </div>
+      <div class="tab-content active" id="tab-overview">
+        <div class="scrollable">
+          <div class="section"><div class="section-label">Patient Info</div>
+            <div class="info-row"><span class="info-k">Full Name</span><span class="info-v" id="oName">—</span></div>
+            <div class="info-row"><span class="info-k">Age</span><span class="info-v" id="oAge">—</span></div>
+            <div class="info-row"><span class="info-k">Sex</span><span class="info-v" id="oSex">—</span></div>
+            <div class="info-row"><span class="info-k">MRN</span><span class="info-v" id="oMRN" style="color:var(--cyan);font-family:var(--mono)">—</span></div>
+            <div class="info-row"><span class="info-k">Arrival</span><span class="info-v" id="oArrival">—</span></div>
+            <div class="info-row"><span class="info-k">Mechanism</span><span class="info-v" id="oMechanism">—</span></div>
+            <div class="info-row"><span class="info-k">Chief Complaint</span><span class="info-v" id="oChief">—</span></div>
+            <div class="info-row"><span class="info-k">Triage</span><span class="info-v" id="oTriage">—</span></div>
+          </div>
+          <div class="section"><div class="section-label">Vitals</div>
+            <div class="vitals-grid">
+              <div class="vital-box"><div class="vital-lbl">HR</div><div class="vital-num" id="vHR">—</div></div>
+              <div class="vital-box"><div class="vital-lbl">BP</div><div class="vital-num" id="vBP" style="font-size:12px">—</div></div>
+              <div class="vital-box"><div class="vital-lbl">SpO₂</div><div class="vital-num" id="vSpO2">—</div></div>
+              <div class="vital-box"><div class="vital-lbl">Temp °F</div><div class="vital-num" id="vTemp">—</div></div>
+              <div class="vital-box"><div class="vital-lbl">RR</div><div class="vital-num" id="vRR">—</div></div>
+              <div class="vital-box"><div class="vital-lbl">GCS</div><div class="vital-num" id="vGCS">—</div></div>
+            </div>
+          </div>
+          <div class="section"><div class="section-label">GCS Breakdown</div>
+            <div class="gcs-row"><span class="gcs-k">Eye Opening (E)</span><span class="gcs-v" id="gcsE">—</span></div>
+            <div class="gcs-row"><span class="gcs-k">Verbal (V)</span><span class="gcs-v" id="gcsV">—</span></div>
+            <div class="gcs-row"><span class="gcs-k">Motor (M)</span><span class="gcs-v" id="gcsM">—</span></div>
+          </div>
+          <div class="section"><div class="section-label">Allergies</div><div id="allergies"></div></div>
+          <div class="section"><div class="section-label">Current Medications</div><div id="meds"></div></div>
+        </div>
+        <div class="right-bottom">
+          <button class="btn btn-cyan" style="flex:1" onclick="dischargePatient()">Discharge ✓</button>
+          <button class="btn btn-red" onclick="escalatePatient()">⬆ Escalate</button>
+        </div>
+      </div>
+      <div class="tab-content" id="tab-history">
+        <div class="scrollable">
+          <div class="section"><div class="section-label">Past Medical History</div><div id="pmhList"></div></div>
+          <div class="section"><div class="section-label">Surgical History</div><div id="surgList"></div></div>
+          <div class="section"><div class="section-label">Social History</div>
+            <div class="info-row"><span class="info-k">Smoking</span><span class="info-v" id="shSmoke">—</span></div>
+            <div class="info-row"><span class="info-k">Alcohol</span><span class="info-v" id="shAlcohol">—</span></div>
+            <div class="info-row"><span class="info-k">Occupation</span><span class="info-v" id="shOccupation">—</span></div>
+            <div class="info-row"><span class="info-k">Living Situation</span><span class="info-v" id="shLiving">—</span></div>
+          </div>
+          <div class="section"><div class="section-label">Family History</div><div id="fhList"></div></div>
+          <div class="section"><div class="section-label">Review of Systems</div><div id="rosList"></div></div>
+          <div class="section"><div class="section-label">Event Timeline</div><div class="timeline" id="timeline"></div></div>
+        </div>
+      </div>
+      <div class="tab-content" id="tab-injuries">
+        <div class="scrollable">
+          <div class="section"><div class="section-label">Active Injuries / Conditions</div><div id="injuryList"></div></div>
+          <div class="section"><div class="section-label">Recommended Actions</div><div id="actionsList"></div></div>
+        </div>
+      </div>
+      <div class="tab-content" id="tab-codes">
+        <div class="scrollable">
+          <div class="section"><div class="section-label">Primary Diagnosis Codes</div><div id="icdPrimary"></div></div>
+          <div class="section"><div class="section-label">Secondary / Comorbidity Codes</div><div id="icdSecondary"></div></div>
+          <div style="padding:10px 0;font-family:var(--mono);font-size:10px;color:var(--muted2)">Click any code to copy</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="quizOverlay">
+  <div class="modal">
+    <button class="modal-close" onclick="closeQuiz()">✕</button>
+    <div class="modal-h">ICD-10 Coding Practice</div>
+    <div class="modal-sub" id="quizSub">Select the correct ICD-10 code for each clinical scenario</div>
+    <div id="quizBody"></div>
+  </div>
+</div>
+<div class="notif" id="notif"></div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════
+const INJURIES=[
+  {id:'tbi',name:'Traumatic Brain Injury',loc:'Head',sev:'critical',icd:'S09.90XA',desc:'Unspecified injury of head, initial',chief:'Altered consciousness after head trauma',actions:['CT Head STAT','Neurosurgery consult','ICP monitoring'],bodyPos:{x:0,y:1.72,z:0.08}},
+  {id:'skull_fx',name:'Skull Fracture',loc:'Skull',sev:'critical',icd:'S02.0XXA',desc:'Fracture of vault of skull, initial',chief:'Head trauma, depressed skull',actions:['CT Head','Neurosurgery consult','Serial neuro checks'],bodyPos:{x:0.1,y:1.78,z:0.1}},
+  {id:'stroke',name:'Ischemic Stroke',loc:'Brain',sev:'critical',icd:'I63.9',desc:'Cerebral infarction, unspecified',chief:'Facial droop, arm weakness, speech difficulty',actions:['CT/CTA head STAT','tPA evaluation','Stroke consult'],bodyPos:{x:-0.1,y:1.7,z:0.1}},
+  {id:'concussion',name:'Concussion',loc:'Head',sev:'urgent',icd:'S09.90XA',desc:'Unspecified injury of head, initial',chief:'Headache, confusion after head strike',actions:['Cognitive rest','Serial GCS'],bodyPos:{x:0.05,y:1.74,z:0.14}},
+  {id:'cervical_fx',name:'Cervical Spine Fracture',loc:'Cervical Spine',sev:'critical',icd:'S12.9XXA',desc:'Unspecified fracture of cervical vertebra',chief:'Neck pain after fall',actions:['C-spine precautions','CT C-spine','Spine surgery consult'],bodyPos:{x:0,y:1.5,z:0.05}},
+  {id:'pneumothorax',name:'Tension Pneumothorax',loc:'Left Chest',sev:'critical',icd:'J93.0',desc:'Spontaneous tension pneumothorax',chief:'Sudden chest pain, absent breath sounds',actions:['Needle decompression','Chest tube','CXR'],bodyPos:{x:-0.2,y:1.22,z:0.14}},
+  {id:'rib_fx',name:'Multiple Rib Fractures',loc:'Right Chest Wall',sev:'urgent',icd:'S22.49XA',desc:'Multiple fractures of ribs, initial',chief:'Chest wall pain, crepitus',actions:['Pain management','CXR','Spirometry'],bodyPos:{x:0.22,y:1.2,z:0.14}},
+  {id:'mi',name:'Acute MI (STEMI)',loc:'Heart',sev:'critical',icd:'I21.9',desc:'Acute myocardial infarction, unspecified',chief:'Crushing chest pain, diaphoresis',actions:['12-lead ECG STAT','Cath lab activation','Aspirin 325mg'],bodyPos:{x:-0.08,y:1.15,z:0.14}},
+  {id:'pe',name:'Pulmonary Embolism',loc:'Pulmonary Vasculature',sev:'critical',icd:'I26.99',desc:'Other pulmonary embolism',chief:'Sudden dyspnea, pleuritic chest pain',actions:['CT pulmonary angiography','Anticoagulation'],bodyPos:{x:0.1,y:1.18,z:0.1}},
+  {id:'spleen',name:'Splenic Laceration',loc:'Left Upper Quadrant',sev:'critical',icd:'S36.039A',desc:'Laceration of spleen, initial',chief:'LUQ pain after blunt trauma, hypotension',actions:['FAST exam','CT abdomen','Surgery consult'],bodyPos:{x:-0.18,y:0.85,z:0.12}},
+  {id:'appendicitis',name:'Acute Appendicitis',loc:'Right Lower Quadrant',sev:'urgent',icd:'K35.89',desc:'Acute appendicitis, initial',chief:'RLQ pain, rebound tenderness, fever',actions:['CT abdomen/pelvis','Surgery consult','IV antibiotics'],bodyPos:{x:0.22,y:0.72,z:0.12}},
+  {id:'femur_fx',name:'Femur Fracture',loc:'Left Femur',sev:'critical',icd:'S72.009A',desc:'Fracture of femur, initial',chief:'Leg deformity, unable to bear weight',actions:['Traction splint','Orthopedic consult','X-ray'],bodyPos:{x:-0.16,y:0.18,z:0.08}},
+  {id:'knee_disloc',name:'Knee Dislocation',loc:'Right Knee',sev:'urgent',icd:'S83.006A',desc:'Dislocation of right knee, initial',chief:'Knee deformity, neurovascular compromise',actions:['Vascular surgery consult','ABI','Reduction'],bodyPos:{x:0.16,y:-0.22,z:0.1}},
+  {id:'ankle_fx',name:'Bimalleolar Ankle Fracture',loc:'Right Ankle',sev:'urgent',icd:'S82.84XA',desc:'Bimalleolar fracture, initial',chief:'Ankle deformity, swelling after twist',actions:['X-ray ankle','Orthopedic consult','Splinting'],bodyPos:{x:0.16,y:-0.82,z:0.06}},
+  {id:'shoulder_disloc',name:'Shoulder Dislocation',loc:'Right Shoulder',sev:'urgent',icd:'S43.006A',desc:'Dislocation of right shoulder, initial',chief:'Shoulder deformity, arm held abducted',actions:['X-ray shoulder','Reduction','Sling'],bodyPos:{x:0.38,y:1.22,z:0.02}},
+  {id:'radius_fx',name:'Colles Fracture',loc:'Right Wrist',sev:'stable',icd:'S52.501A',desc:'Fracture of lower end of radius, initial',chief:'Wrist pain/deformity after fall',actions:['X-ray wrist','Splint','Ortho referral'],bodyPos:{x:0.52,y:0.5,z:0.02}},
+  {id:'burns',name:'Partial Thickness Burns',loc:'Arms/Chest',sev:'critical',icd:'T22.319A',desc:'Burn of second degree, upper arm, initial',chief:'Blistering burns to arms',actions:['Parkland formula fluids','Burn center consult','Wound care'],bodyPos:{x:0.34,y:1.1,z:0.14}},
+  {id:'hip_fx',name:'Hip Fracture',loc:'Left Hip',sev:'urgent',icd:'S72.143A',desc:'Intertrochanteric fracture of left femur',chief:'Hip pain, externally rotated leg after fall',actions:['X-ray hip/pelvis','Orthopedic consult','Pain management'],bodyPos:{x:-0.18,y:0.56,z:0.06}},
+  {id:'lumbar_fx',name:'Lumbar Compression Fracture',loc:'Lumbar Spine',sev:'urgent',icd:'S32.009A',desc:'Wedge compression fracture lumbar vertebra',chief:'Severe back pain after fall',actions:['CT lumbar spine','Spine surgery consult'],bodyPos:{x:0,y:0.84,z:-0.12}},
+  {id:'pelvic_fx',name:'Pelvic Ring Fracture',loc:'Pelvis',sev:'critical',icd:'S32.309A',desc:'Fracture of acetabulum, initial',chief:'Pelvic instability after high-speed MVC',actions:['Pelvic binder','Trauma surgery','Blood products'],bodyPos:{x:0,y:0.6,z:0.02}},
+  {id:'laceration',name:'Facial Laceration',loc:'Face/Scalp',sev:'stable',icd:'S01.01XA',desc:'Laceration of scalp, initial',chief:'Bleeding scalp wound after fall',actions:['Wound irrigation','Primary closure','Tetanus prophylaxis'],bodyPos:{x:0.1,y:1.8,z:0.18}},
+  {id:'aortic_diss',name:'Aortic Dissection',loc:'Thoracic Aorta',sev:'critical',icd:'I71.00',desc:'Dissection of aorta',chief:'Tearing chest/back pain, BP differential',actions:['CT angiography STAT','Cardiothoracic surgery'],bodyPos:{x:0,y:1.08,z:-0.1}},
+];
+const COMORBIDITY_CODES=[
+  {icd:'I10',desc:'Essential hypertension'},{icd:'E11.9',desc:'Type 2 diabetes mellitus'},
+  {icd:'J44.1',desc:'COPD with exacerbation'},{icd:'I25.10',desc:'Coronary artery disease'},
+  {icd:'N18.3',desc:'Chronic kidney disease stage 3'},{icd:'E78.5',desc:'Hyperlipidemia'},
+  {icd:'K21.0',desc:'GERD with esophagitis'},{icd:'F32.9',desc:'Major depressive disorder'},
+];
+const PMH=['Hypertension','Type 2 Diabetes','COPD','Coronary Artery Disease','Atrial Fibrillation','Prior Stroke','Hyperlipidemia','Osteoporosis','CKD Stage 3','GERD','Obesity','Asthma','Depression','Hypothyroidism'];
+const SURG=['Appendectomy','Cholecystectomy','CABG (2018)','Right hip replacement','Hysterectomy','C-section x2','Knee arthroscopy','Hernia repair'];
+const ALLERG=['Penicillin (rash)','Sulfonamides (anaphylaxis)','Aspirin (GI bleed)','Codeine (nausea)','Morphine (rash)','Contrast dye (hives)'];
+const MEDS=['Lisinopril 10mg daily','Metformin 1000mg BID','Atorvastatin 40mg daily','Metoprolol 25mg BID','Amlodipine 5mg daily','Warfarin 5mg daily','Aspirin 81mg daily','Albuterol PRN','Omeprazole 20mg daily','Levothyroxine 50mcg daily','Sertraline 50mg daily'];
+const OCCUP=['Construction worker','Nurse','Teacher','Retired','Software engineer','Truck driver','Restaurant manager','Police officer','Athlete','Warehouse worker'];
+const LIVING=['Lives alone','With spouse','With family','Assisted living facility','With roommates'];
+const MECH=['Motor vehicle collision (driver)','Motor vehicle collision (passenger)','Fall from height (>15ft)','Ground-level fall','Assault (blunt force)','Industrial accident','Sports injury','Pedestrian struck by vehicle','Motorcycle collision','Bicycle vs car'];
+const FHX=['Father — MI at 55','Mother — Stroke at 70','Sibling — Type 2 Diabetes','No significant family history','Father — Hypertension, COPD'];
+const ROS=['Cardiovascular: denies prior palpitations','Respiratory: no baseline dyspnea','GI: nausea present, denies vomiting','GU: no dysuria, last void 3h ago','Neuro: baseline neurologic function intact','MSK: pre-existing chronic low back pain','Skin: no rashes or lesions'];
+const FIRST=['James','Maria','David','Sarah','Michael','Jennifer','Robert','Linda','Aiden','Priya','Marcus','Fatima','Carlos','Nadia','Elijah','Yuki','Thomas','Amara'];
+const LAST=['Smith','Johnson','Williams','Brown','Garcia','Miller','Davis','Martinez','Patel','Nguyen','Kim','Okafor','Rodriguez','Chen','Thompson','Hassan'];
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let patients=[],selected=null,score=0,pid=1;
+let scene,camera,renderer,bodyGroup,autoSpin=true;
+let isDragging=false,prevMX=0;
+let targetRotY=0,currentRotY=0;
+let quizData=[],quizAnswers={},quizDone=false;
+
+// ═══════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════
+const rand=a=>a[Math.floor(Math.random()*a.length)];
+const rN=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const rF=(a,b)=>+(Math.random()*(b-a)+a).toFixed(1);
+const samp=(a,n)=>[...a].sort(()=>Math.random()-0.5).slice(0,n);
+const p2=n=>String(n).padStart(2,'0');
+
+function rVitals(sev){
+  if(sev==='critical')return{hr:rN(38,170),sbp:rN(60,200),dbp:0,spo2:rN(82,91),temp:rF(94.8,105.2),rr:rN(24,34),gcsE:rN(1,2),gcsV:rN(1,3),gcsM:rN(1,4)};
+  if(sev==='urgent')return{hr:rN(55,130),sbp:rN(88,160),dbp:0,spo2:rN(90,95),temp:rF(96.0,102.5),rr:rN(18,24),gcsE:rN(2,4),gcsV:rN(3,5),gcsM:rN(4,6)};
+  return{hr:rN(60,100),sbp:rN(110,145),dbp:0,spo2:rN(95,100),temp:rF(97.4,99.2),rr:rN(12,18),gcsE:rN(3,4),gcsV:rN(4,5),gcsM:rN(5,6)};
+}
+function genPt(){
+  const injs=[...INJURIES].sort(()=>Math.random()-0.5).slice(0,rN(1,3));
+  const sev=injs.some(i=>i.sev==='critical')?'critical':injs.some(i=>i.sev==='urgent')?'urgent':'stable';
+  const v=rVitals(sev);v.dbp=Math.floor(v.sbp*0.59+rN(-6,6));v.gcs=v.gcsE+v.gcsV+v.gcsM;
+  const age=rN(18,88),sex=Math.random()<0.5?'Male':'Female';
+  const now=new Date(),mAgo=rN(2,60),arrived=new Date(now-mAgo*60000);
+  const pmh=samp(PMH,rN(1,4));
+  return{
+    id:pid++,name:`${rand(FIRST)} ${rand(LAST)}`,age,sex,
+    mrn:'MRN-'+rN(100000,999999),sev,injuries:injs,vitals:{...v},
+    chiefComplaint:injs[0].chief,
+    arrivalTime:`${p2(arrived.getHours())}:${p2(arrived.getMinutes())}`,minAgo:mAgo,
+    pmh,surgeries:Math.random()<0.55?samp(SURG,rN(1,3)):[],
+    allergies:Math.random()<0.45?samp(ALLERG,rN(1,2)):['NKDA'],
+    medications:pmh.length?samp(MEDS,rN(1,5)):[],
+    familyHistory:samp(FHX,rN(1,2)),ros:samp(ROS,rN(3,5)),
+    secondaryCodes:samp(COMORBIDITY_CODES,rN(1,3)),
+    mechanism:rand(MECH),occupation:rand(OCCUP),living:rand(LIVING),
+    smoking:rand(['Never','Former (quit 2019)','Current 1ppd']),
+    alcohol:rand(['None','Social (occasional)','1-2 drinks/week']),
+    timeline:buildTL(injs,sev,arrived),
+  };
+}
+function buildTL(injs,sev,arrived){
+  const fmt=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const mb=rN(15,120),t0=new Date(arrived-mb*60000);
+  const ev=[
+    {time:fmt(t0),title:'Incident Occurred',desc:rand(MECH),type:'critical'},
+    {time:fmt(new Date(arrived-rN(5,15)*60000)),title:'EMS Dispatched',desc:'911 called, units en route',type:'info'},
+    {time:fmt(new Date(arrived-rN(2,8)*60000)),title:'EMS On Scene',desc:`GCS ${sev==='critical'?rN(6,10):rN(12,15)} at scene`,type:sev},
+    {time:fmt(arrived),title:'ER Arrival',desc:'Triage completed. IV access x2.',type:'info'},
+    {time:fmt(new Date(arrived.getTime()+rN(2,5)*60000)),title:'Primary Survey',desc:'ABCDEs assessed. Labs drawn.',type:'info'},
+  ];
+  if(sev==='critical')ev.push({time:fmt(new Date(arrived.getTime()+rN(5,12)*60000)),title:'STAT Imaging',desc:'CT ordered. Radiology notified.',type:'urgent'});
+  injs.forEach(inj=>ev.push({time:fmt(new Date(arrived.getTime()+rN(8,20)*60000)),title:`Dx: ${inj.name}`,desc:inj.actions[0],type:inj.sev}));
+  return ev;
+}
+
+// ═══════════════════════════════════════════
+// THREE.JS — CLEAN SIMPLE HUMAN
+// ═══════════════════════════════════════════
+function initThree(){
+  const wrap=document.getElementById('canvasWrap');
+  const canvas=document.getElementById('threeCanvas');
+  const W=wrap.clientWidth,H=wrap.clientHeight;
+
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setSize(W,H);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.1;
+
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x0a0d12);
+  scene.fog=new THREE.Fog(0x0a0d12,12,22);
+
+  camera=new THREE.PerspectiveCamera(36,W/H,0.1,30);
+  camera.position.set(0,1.0,3.8);
+  camera.lookAt(0,0.85,0);
+
+  // Clean clinical lighting
+  scene.add(new THREE.AmbientLight(0xeef4ff,0.7));
+  const key=new THREE.DirectionalLight(0xffffff,1.8);
+  key.position.set(2,4,3);key.castShadow=true;
+  key.shadow.mapSize.set(1024,1024);
+  scene.add(key);
+  const fill=new THREE.DirectionalLight(0x8ab4d4,0.6);
+  fill.position.set(-2,1,1);scene.add(fill);
+  const rim=new THREE.DirectionalLight(0x00d4ff,0.25);
+  rim.position.set(0,2,-3);scene.add(rim);
+
+  // Floor grid
+  const grid=new THREE.GridHelper(8,30,0x0d2030,0x091520);
+  grid.position.y=-1.06;scene.add(grid);
+
+  bodyGroup=new THREE.Group();
+  buildHuman(bodyGroup);
+  scene.add(bodyGroup);
+
+  // Mouse / touch controls
+  canvas.addEventListener('mousedown',e=>{isDragging=true;autoSpin=false;prevMX=e.clientX;});
+  canvas.addEventListener('touchstart',e=>{isDragging=true;autoSpin=false;prevMX=e.touches[0].clientX;},{passive:true});
+  window.addEventListener('mouseup',()=>{isDragging=false;});
+  window.addEventListener('touchend',()=>{isDragging=false;});
+  window.addEventListener('mousemove',e=>{
+    if(!isDragging)return;
+    targetRotY+=(e.clientX-prevMX)*0.01;
+    prevMX=e.clientX;
+  });
+  window.addEventListener('touchmove',e=>{
+    if(!isDragging)return;
+    targetRotY+=(e.touches[0].clientX-prevMX)*0.01;
+    prevMX=e.touches[0].clientX;
+  });
+  canvas.addEventListener('wheel',e=>{
+    camera.position.z=Math.max(1.5,Math.min(8,camera.position.z+e.deltaY*0.004));
+    e.preventDefault();
+  },{passive:false});
+  window.addEventListener('resize',()=>{
+    const W2=wrap.clientWidth,H2=wrap.clientHeight;
+    camera.aspect=W2/H2;camera.updateProjectionMatrix();
+    renderer.setSize(W2,H2);
+  });
+
+  animate();
+}
+
+function buildHuman(g){
+  // Single clean material — neutral medical figure
+  const mat=new THREE.MeshStandardMaterial({
+    color:0x8ab0c8,
+    roughness:0.55,
+    metalness:0.05,
+    envMapIntensity:0.2,
+  });
+  const matDark=new THREE.MeshStandardMaterial({
+    color:0x6a90a8,
+    roughness:0.6,
+    metalness:0.05,
+  });
+  const matJoint=new THREE.MeshStandardMaterial({
+    color:0xaaccdd,
+    roughness:0.4,
+    metalness:0.1,
+  });
+
+  function add(geo,m,x,y,z,rx,ry,rz,sx,sy,sz){
+    rx=rx||0;ry=ry||0;rz=rz||0;sx=sx||1;sy=sy||1;sz=sz||1;
+    const mesh=new THREE.Mesh(geo,m);
+    mesh.position.set(x,y,z);
+    mesh.rotation.set(rx,ry,rz);
+    mesh.scale.set(sx,sy,sz);
+    mesh.castShadow=true;mesh.receiveShadow=true;
+    g.add(mesh);return mesh;
+  }
+
+  const S=(r,w,h)=>new THREE.SphereGeometry(r,w||28,h||22);
+  const C=(rt,rb,h,s)=>new THREE.CylinderGeometry(rt,rb,h,s||24);
+
+  // HEAD
+  add(S(0.19,32,26),mat, 0,1.72,0, 0,0,0, 1,1.05,0.95);
+  // Neck
+  add(C(0.075,0.085,0.18,20),mat, 0,1.47,0, 0,0,0, 1,1,0.88);
+
+  // TORSO — one smooth capsule-like form
+  add(C(0.24,0.2,0.52,28),mat, 0,1.08,0, 0,0,0, 1,1,0.72);  // chest
+  add(C(0.2,0.21,0.36,28),mat, 0,0.77,0, 0,0,0, 1,1,0.74);   // abdomen
+  add(C(0.21,0.19,0.2,28), mat, 0,0.55,0, 0,0,0, 1,1,0.78);  // pelvis
+
+  // Shoulders (smooth caps to fill gap)
+  add(S(0.105,20,16),matJoint, -0.3,1.27,0);
+  add(S(0.105,20,16),matJoint,  0.3,1.27,0);
+
+  // UPPER ARMS
+  add(C(0.072,0.062,0.4,20),mat, -0.4,1.02,0, 0,0,0.2);
+  add(C(0.072,0.062,0.4,20),mat,  0.4,1.02,0, 0,0,-0.2);
+
+  // Elbows
+  add(S(0.065,16,12),matJoint, -0.47,0.81,0);
+  add(S(0.065,16,12),matJoint,  0.47,0.81,0);
+
+  // FOREARMS
+  add(C(0.058,0.044,0.36,20),matDark, -0.5,0.62,0, 0,0,0.1);
+  add(C(0.058,0.044,0.36,20),matDark,  0.5,0.62,0, 0,0,-0.1);
+
+  // Wrists
+  add(S(0.04,14,10),matJoint, -0.55,0.43,0);
+  add(S(0.04,14,10),matJoint,  0.55,0.43,0);
+
+  // HANDS
+  add(C(0.046,0.038,0.11,16),mat, -0.56,0.36,0, 0,0,0, 1,1,0.65);
+  add(C(0.046,0.038,0.11,16),mat,  0.56,0.36,0, 0,0,0, 1,1,0.65);
+
+  // Hip joints
+  add(S(0.085,16,14),matJoint, -0.165,0.49,0);
+  add(S(0.085,16,14),matJoint,  0.165,0.49,0);
+
+  // UPPER LEGS (thighs)
+  add(C(0.1,0.08,0.5,24),mat, -0.165,0.18,0, 0,0,-0.04);
+  add(C(0.1,0.08,0.5,24),mat,  0.165,0.18,0, 0,0, 0.04);
+
+  // Knees
+  add(S(0.085,18,14),matJoint, -0.165,-0.12,0.02);
+  add(S(0.085,18,14),matJoint,  0.165,-0.12,0.02);
+
+  // LOWER LEGS (shins)
+  add(C(0.072,0.052,0.44,22),mat, -0.162,-0.4,0, 0,0,-0.02);
+  add(C(0.072,0.052,0.44,22),mat,  0.162,-0.4,0, 0,0, 0.02);
+
+  // Ankles
+  add(S(0.056,14,12),matJoint, -0.162,-0.64,0);
+  add(S(0.056,14,12),matJoint,  0.162,-0.64,0);
+
+  // FEET
+  add(C(0.048,0.036,0.2,18),mat, -0.158,-0.72,0.04, -1.57,0,0, 1,1,0.72);
+  add(C(0.048,0.036,0.2,18),mat,  0.158,-0.72,0.04, -1.57,0,0, 1,1,0.72);
+
+  g.position.y=0;
+}
+
+// ─── Injury markers ─────────────────────────────────────
+function addInjuryMarkers(injuries){
+  scene.children.filter(c=>c.userData.im).forEach(c=>scene.remove(c));
+  injuries.forEach(inj=>{
+    const col=inj.sev==='critical'?0xff3d5a:inj.sev==='urgent'?0xffaa00:0x00e676;
+
+    // Glowing point light at injury site
+    const glow=new THREE.PointLight(col,2.0,0.3);
+    glow.position.set(inj.bodyPos.x,inj.bodyPos.y,inj.bodyPos.z);
+    glow.userData.im=true;scene.add(glow);
+
+    // Solid dot
+    const dot=new THREE.Mesh(
+      new THREE.SphereGeometry(0.034,16,12),
+      new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:1.8,roughness:0.2,metalness:0})
+    );
+    dot.position.set(inj.bodyPos.x,inj.bodyPos.y,inj.bodyPos.z);
+    dot.userData.im=true;scene.add(dot);
+
+    // Outer ring
+    const ring=new THREE.Mesh(
+      new THREE.TorusGeometry(0.058,0.005,8,32),
+      new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:1.2,transparent:true,opacity:0.7,roughness:0.2})
+    );
+    ring.position.set(inj.bodyPos.x,inj.bodyPos.y,inj.bodyPos.z);
+    ring.rotation.x=Math.PI/2;
+    ring.userData.im=true;scene.add(ring);
+  });
+}
+
+function updateLabels(){
+  if(!selected||!renderer)return;
+  const labels=document.getElementById('injuryLabels');
+  labels.innerHTML='';
+  const wrap=document.getElementById('canvasWrap');
+  const W=wrap.clientWidth,H=wrap.clientHeight;
+
+  selected.injuries.forEach(inj=>{
+    const wPos=new THREE.Vector3(inj.bodyPos.x,inj.bodyPos.y,inj.bodyPos.z);
+    if(bodyGroup) wPos.applyEuler(new THREE.Euler(0,currentRotY,0));
+    const proj=wPos.clone().project(camera);
+    if(proj.z>1)return;
+    const sx=(proj.x*0.5+0.5)*W;
+    const sy=(-proj.y*0.5+0.5)*H;
+    const goLeft=inj.bodyPos.x<=0;
+    const lx=goLeft?sx-152:sx+14;
+
+    const label=document.createElement('div');
+    label.className=`injury-label ${inj.sev}`;
+    label.style.cssText=`left:${lx}px;top:${sy-12}px`;
+    label.innerHTML=`<b>${inj.icd}</b>&nbsp;${inj.name}`;
+    labels.appendChild(label);
+
+    // Small dot at body position
+    const dot=document.createElement('div');
+    const dc=inj.sev==='critical'?'#ff3d5a':inj.sev==='urgent'?'#ffaa00':'#00e676';
+    dot.style.cssText=`position:absolute;width:6px;height:6px;border-radius:50%;left:${sx-3}px;top:${sy-3}px;background:${dc};box-shadow:0 0 6px ${dc};pointer-events:none`;
+    labels.appendChild(dot);
+  });
+}
+
+let clock=0;
+function animate(){
+  requestAnimationFrame(animate);
+  clock+=0.01;
+
+  // Auto-spin when not dragging
+  if(autoSpin) targetRotY+=0.004;
+
+  currentRotY+=(targetRotY-currentRotY)*0.06;
+  if(bodyGroup) bodyGroup.rotation.y=currentRotY;
+
+  // Pulse markers
+  scene.children.filter(c=>c.userData.im&&c.geometry?.type==='SphereGeometry').forEach((m,i)=>{
+    const s=1+0.28*Math.sin(clock*2.5+i*1.2);
+    m.scale.setScalar(s);
+    m.material.emissiveIntensity=1.2+0.8*Math.sin(clock*2.5+i*1.2);
+  });
+  scene.children.filter(c=>c.userData.im&&c.geometry?.type==='TorusGeometry').forEach((m,i)=>{
+    m.scale.setScalar(1+0.4*Math.sin(clock*2.0+i*0.9));
+    m.material.opacity=0.2+0.5*Math.abs(Math.sin(clock*1.8+i*0.7));
+  });
+  scene.children.filter(c=>c.userData.im&&c.isLight).forEach((l,i)=>{
+    l.intensity=1.5+0.8*Math.sin(clock*2.5+i*1.2);
+  });
+
+  updateLabels();
+  renderer.render(scene,camera);
+}
+
+function zoomIn(){camera.position.z=Math.max(1.5,camera.position.z-0.4);}
+function zoomOut(){camera.position.z=Math.min(8,camera.position.z+0.4);}
+function resetView(){targetRotY=0;currentRotY=0;autoSpin=true;camera.position.set(0,1.0,3.8);}
+
+// ═══════════════════════════════════════════
+// QUEUE
+// ═══════════════════════════════════════════
+function admitRandom(){
+  const p=genPt();patients.push(p);
+  renderQueue();updateStats();
+  if(!selected)selectPatient(p.id);
+  notify(`${p.name} admitted — ${p.sev.toUpperCase()}`,p.sev==='critical'?'err':'ok');
+}
+function selectPatient(id){
+  selected=patients.find(p=>p.id===id);
+  renderQueue();renderDx();show3D();
+}
+function renderQueue(){
+  const list=document.getElementById('queueList');
+  document.getElementById('qCount').textContent=`${patients.length} pt${patients.length!==1?'s':''}`;
+  if(!patients.length){
+    list.innerHTML=`<div style="text-align:center;padding:30px 10px;font-family:var(--mono);font-size:11px;color:var(--muted2)">Queue empty</div>`;
+    return;
+  }
+  list.innerHTML=[...patients]
+    .sort((a,b)=>({critical:0,urgent:1,stable:2})[a.sev]-({critical:0,urgent:1,stable:2})[b.sev])
+    .map(p=>`
+    <div class="p-card ${p.sev}${selected&&selected.id===p.id?' active':''}" onclick="selectPatient(${p.id})">
+      <div class="p-name">${p.name}</div>
+      <div class="p-meta"><span>${p.age}y</span><span>${p.sex}</span><span>${p.arrivalTime}</span></div>
+      <span class="badge ${p.sev}">${p.sev}</span>
+      <div class="p-chief">${p.chiefComplaint}</div>
+    </div>`).join('');
+}
+function updateStats(){
+  document.getElementById('hCrit').textContent=patients.filter(p=>p.sev==='critical').length;
+  document.getElementById('hUrg').textContent=patients.filter(p=>p.sev==='urgent').length;
+  document.getElementById('hStb').textContent=patients.filter(p=>p.sev==='stable').length;
+}
+function show3D(){
+  if(!selected)return;
+  document.getElementById('emptyMid').style.display='none';
+  document.getElementById('threeCanvas').style.display='block';
+  document.getElementById('zoomControls').style.display='flex';
+  document.getElementById('rotateHint').style.display='block';
+  document.getElementById('cName').textContent=selected.name;
+  document.getElementById('cMeta').textContent=`${selected.age}y ${selected.sex} · ${selected.mrn} · Arrived ${selected.arrivalTime} · ${selected.sev.toUpperCase()}`;
+  if(!renderer)initThree();
+  addInjuryMarkers(selected.injuries);
+  autoSpin=true;
+}
+
+// ═══════════════════════════════════════════
+// DIAGNOSIS
+// ═══════════════════════════════════════════
+function vClass(t,v){
+  if(t==='hr')return v<50||v>130?'crit':v<60||v>100?'warn':'';
+  if(t==='spo2')return v<91?'crit':v<95?'warn':'';
+  if(t==='rr')return v>28?'crit':v>20?'warn':'';
+  if(t==='gcs')return v<9?'crit':v<13?'warn':'';
+  if(t==='temp')return v<96||v>103?'crit':v>100.4?'warn':'';
+  return '';
+}
+function gcsLbl(t,v){
+  if(t==='E')return['—','None (1)','To pain (2)','To voice (3)','Spontaneous (4)'][v]||'—';
+  if(t==='V')return['—','None (1)','Sounds (2)','Words (3)','Confused (4)','Oriented (5)'][v]||'—';
+  if(t==='M')return['—','None (1)','Extension (2)','Flexion (3)','Withdrawal (4)','Localizes (5)','Obeys (6)'][v]||'—';
+}
+function renderDx(){
+  const noDx=document.getElementById('noDxState'),dx=document.getElementById('dxState');
+  if(!selected){noDx.style.display='flex';dx.style.display='none';return;}
+  noDx.style.display='none';dx.style.display='flex';
+  const p=selected,v=p.vitals;
+  document.getElementById('oName').textContent=p.name;
+  document.getElementById('oAge').textContent=`${p.age} years`;
+  document.getElementById('oSex').textContent=p.sex;
+  document.getElementById('oMRN').textContent=p.mrn;
+  document.getElementById('oArrival').textContent=`${p.arrivalTime} (${p.minAgo}min ago)`;
+  document.getElementById('oMechanism').textContent=p.mechanism;
+  document.getElementById('oChief').textContent=p.chiefComplaint;
+  document.getElementById('oTriage').innerHTML=`<span class="badge ${p.sev}">${p.sev}</span>`;
+  const sv=(id,val,t)=>{const e=document.getElementById(id);e.textContent=val;e.className='vital-num '+vClass(t,parseFloat(val));};
+  sv('vHR',v.hr,'hr');
+  const bpe=document.getElementById('vBP');bpe.textContent=`${v.sbp}/${v.dbp}`;bpe.className='vital-num'+(v.sbp<90?' crit':v.sbp<100?' warn':'');
+  sv('vSpO2',v.spo2+'%','spo2');sv('vTemp',v.temp+'°','temp');sv('vRR',v.rr,'rr');sv('vGCS',v.gcs+'/15','gcs');
+  document.getElementById('gcsE').textContent=gcsLbl('E',v.gcsE);
+  document.getElementById('gcsV').textContent=gcsLbl('V',v.gcsV);
+  document.getElementById('gcsM').textContent=gcsLbl('M',v.gcsM);
+  document.getElementById('allergies').innerHTML=p.allergies.map(a=>`<span class="tag ${a==='NKDA'?'tag-cyan':'tag-red'}">${a}</span>`).join('');
+  document.getElementById('meds').innerHTML=p.medications.length?p.medications.map(m=>`<span class="tag tag-amber">${m}</span>`).join(''):'<span style="font-family:var(--mono);font-size:11px;color:var(--muted2)">No home medications</span>';
+  document.getElementById('pmhList').innerHTML=p.pmh.map(h=>`<div class="pmh-item">${h}</div>`).join('')||'<div class="pmh-item">No significant PMH</div>';
+  document.getElementById('surgList').innerHTML=p.surgeries.map(s=>`<div class="pmh-item">${s}</div>`).join('')||'<div class="pmh-item">No prior surgeries</div>';
+  document.getElementById('shSmoke').textContent=p.smoking;
+  document.getElementById('shAlcohol').textContent=p.alcohol;
+  document.getElementById('shOccupation').textContent=p.occupation;
+  document.getElementById('shLiving').textContent=p.living;
+  document.getElementById('fhList').innerHTML=p.familyHistory.map(f=>`<div class="pmh-item">${f}</div>`).join('');
+  document.getElementById('rosList').innerHTML=p.ros.map(r=>`<div class="pmh-item">${r}</div>`).join('');
+  document.getElementById('timeline').innerHTML=p.timeline.map(e=>`<div class="tl-event"><div class="tl-dot ${e.type}"></div><div class="tl-time">${e.time}</div><div class="tl-title">${e.title}</div><div class="tl-desc">${e.desc}</div></div>`).join('');
+  document.getElementById('injuryList').innerHTML=p.injuries.map(i=>`<div class="injury-row ${i.sev}"><div class="inj-name">${i.name}</div><div class="inj-loc">📍 ${i.loc}</div><div class="inj-icd">${i.icd} — <span style="color:var(--muted)">${i.desc}</span></div></div>`).join('');
+  document.getElementById('actionsList').innerHTML=p.injuries.flatMap(i=>i.actions.map(a=>`<div class="icd-item" style="cursor:default"><span style="color:${i.sev==='critical'?'var(--red)':i.sev==='urgent'?'var(--amber)':'var(--green)'};font-family:var(--mono);font-size:10px">▶</span><span style="flex:1;margin-left:8px;font-size:11px">${a}</span><span class="badge ${i.sev}" style="margin:0">${i.sev}</span></div>`)).join('');
+  document.getElementById('icdPrimary').innerHTML=p.injuries.map(i=>`<div class="icd-item" onclick="copyCode('${i.icd}')"><span class="icd-code">${i.icd}</span><span class="icd-desc">${i.desc}</span></div>`).join('');
+  document.getElementById('icdSecondary').innerHTML=p.secondaryCodes.map(c=>`<div class="icd-item" onclick="copyCode('${c.icd}')"><span class="icd-code" style="color:var(--muted)">${c.icd}</span><span class="icd-desc">${c.desc}</span></div>`).join('');
+}
+function switchTab(tab){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===tab));
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.toggle('active',t.id==='tab-'+tab));
+}
+function copyCode(code){navigator.clipboard?.writeText(code);notify(`Copied: ${code}`,'ok');}
+function dischargePatient(){
+  if(!selected)return;
+  const pts=selected.sev==='critical'?30:selected.sev==='urgent'?20:10;
+  score+=pts;document.getElementById('scoreChip').textContent=`SCORE: ${score}`;
+  notify(`${selected.name} discharged. +${pts} pts`,'ok');
+  patients=patients.filter(p=>p.id!==selected.id);selected=null;
+  renderQueue();updateStats();
+  ['noDxState','emptyMid'].forEach(id=>document.getElementById(id).style.display='flex');
+  document.getElementById('dxState').style.display='none';
+  document.getElementById('threeCanvas').style.display='none';
+  document.getElementById('zoomControls').style.display='none';
+  document.getElementById('rotateHint').style.display='none';
+  document.getElementById('injuryLabels').innerHTML='';
+  document.getElementById('cName').textContent='Select a Patient';
+  document.getElementById('cMeta').textContent='No patient selected';
+  if(patients.length>0)selectPatient(patients[0].id);
+}
+function escalatePatient(){
+  if(!selected)return;
+  if(selected.sev==='critical'){notify('Already Critical — consider ICU transfer','err');return;}
+  selected.sev=selected.sev==='stable'?'urgent':'critical';
+  renderQueue();renderDx();updateStats();
+  notify(`${selected.name} escalated to ${selected.sev.toUpperCase()}`,'err');
+}
+
+// ═══════════════════════════════════════════
+// QUIZ
+// ═══════════════════════════════════════════
+function openQuiz(){
+  quizAnswers={};quizDone=false;
+  const pool=[...INJURIES].sort(()=>Math.random()-0.5).slice(0,5);
+  quizData=pool.map(inj=>{
+    const wrong=INJURIES.filter(i=>i.icd!==inj.icd).sort(()=>Math.random()-0.5).slice(0,3);
+    return{inj,opts:[...wrong.map(o=>({code:o.icd,desc:o.desc})),{code:inj.icd,desc:inj.desc}].sort(()=>Math.random()-0.5),correct:inj.icd};
+  });
+  renderQuiz();document.getElementById('quizOverlay').classList.add('open');
+}
+function renderQuiz(){
+  const body=document.getElementById('quizBody');
+  if(quizDone){
+    const c=quizData.filter(q=>quizAnswers[q.inj.id]===q.correct).length;
+    const bonus=c===quizData.length?50:c>=3?20:0;
+    if(bonus){score+=bonus;document.getElementById('scoreChip').textContent=`SCORE: ${score}`;}
+    document.getElementById('quizSub').textContent='Score review';
+    body.innerHTML=`<div class="quiz-score">${c} / ${quizData.length}</div>
+    <div style="font-family:var(--mono);font-size:12px;color:var(--muted);text-align:center;margin-bottom:20px">
+      ${c===quizData.length?'🏆 Perfect! +50 pts':c>=3?'✅ Good work! +20 pts':'📚 Keep practicing'}
+    </div>
+    ${quizData.map(q=>`<div style="padding:12px;background:var(--s3);border:1px solid var(--border);border-radius:6px;margin-bottom:10px">
+      <div style="font-weight:700;font-size:13px;margin-bottom:4px">${q.inj.name}</div>
+      <div style="font-family:var(--mono);font-size:11px">
+        Your answer: <span style="color:${quizAnswers[q.inj.id]===q.correct?'var(--green)':'var(--red)'}">${quizAnswers[q.inj.id]||'—'}</span><br>
+        Correct: <span style="color:var(--green)">${q.correct}</span> — <span style="color:var(--muted)">${q.inj.desc}</span>
+      </div></div>`).join('')}
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn btn-cyan" style="flex:1" onclick="openQuiz()">Try Again</button>
+      <button class="btn btn-ghost" onclick="closeQuiz()">Close</button>
+    </div>`;
+    return;
+  }
+  document.getElementById('quizSub').textContent='Match each clinical scenario to the correct ICD-10 code';
+  body.innerHTML=quizData.map((q,i)=>`
+    <div class="q-block">
+      <div class="q-text"><strong>Q${i+1}.</strong> Patient presents with: <em>${q.inj.chief}</em><br>
+      <span style="color:var(--muted);font-size:11px;font-family:var(--mono)">Dx: <strong>${q.inj.name}</strong> · ${q.inj.loc}</span></div>
+      <div class="q-opts">${q.opts.map(opt=>`
+        <button class="q-opt ${quizAnswers[q.inj.id]===opt.code?'picked':''}" onclick="pickAnswer('${q.inj.id}','${opt.code}')">
+          <strong>${opt.code}</strong> — <span style="color:var(--muted)">${opt.desc}</span>
+        </button>`).join('')}
+      </div>
+    </div>`).join('')+`
+  <div style="display:flex;gap:8px">
+    <button class="btn btn-cyan" style="flex:1" onclick="submitQuiz()">Submit</button>
+    <button class="btn btn-ghost" onclick="closeQuiz()">Cancel</button>
+  </div>`;
+}
+function pickAnswer(qid,code){quizAnswers[qid]=code;renderQuiz();}
+function submitQuiz(){
+  if(Object.keys(quizAnswers).length<quizData.length){notify('Answer all questions first!','err');return;}
+  quizDone=true;renderQuiz();
+}
+function closeQuiz(){document.getElementById('quizOverlay').classList.remove('open');}
+function notify(msg,type='ok'){
+  const n=document.getElementById('notif');
+  n.textContent=msg;n.className=`notif show ${type}`;
+  clearTimeout(n._t);n._t=setTimeout(()=>n.className='notif',3200);
+}
+
+admitRandom();admitRandom();admitRandom();
+</script>
+</body>
+</html>
